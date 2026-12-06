@@ -1,0 +1,28 @@
+name: factory-checks
+# Secret scan only: this repo has no tests.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  factory-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # gitleaks scans the whole history
+      - name: gitleaks
+        env:
+          GITLEAKS_VERSION: "8.21.2"
+        run: |
+          curl -sSfL -o /tmp/gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf /tmp/gl.tgz -C /tmp gitleaks
+          status=0
+          /tmp/gitleaks git --redact --no-banner --report-format json --report-path /tmp/gitleaks.json . || status=$?
+          # Surface findings as annotations so they are visible without opening the log.
+          python3 -c "import json; [print(f'::error file={f[\"File\"]},line={f[\"StartLine\"]}::gitleaks {f[\"RuleID\"]} in commit {f[\"Commit\"][:8]}') for f in json.load(open('/tmp/gitleaks.json'))]" || true
+          exit $status
